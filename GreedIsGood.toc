@@ -1,0 +1,9 @@
+## Interface: 30300
+## Title: GreedIsGood
+## Notes: Окно /loot: кто что выбрал при розыгрыше добычи, броски и победитель
+## Version: 1.0.0
+## SavedVariables: GreedIsGoodDB
+
+Core.lua
+Frame.lua
+Options.lua
