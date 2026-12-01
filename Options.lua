@@ -86,7 +86,11 @@ local function Build()
 		return not ns.db.minimap.hide
 	end, function(on)
 		ns.db.minimap.hide = not on
-		ns.UpdateMinimapButton()
+		if on then
+			LibStub("LibDBIcon-1.0"):Show("GreedIsGood")
+		else
+			LibStub("LibDBIcon-1.0"):Hide("GreedIsGood")
+		end
 	end)
 
 	Label("GameFontNormal", "Что показывать", 16, 140)
@@ -162,78 +166,24 @@ panel:SetScript("OnShow", function()
 	SliderText(ns.db.maxEntries)
 end)
 
-local minimapButton = CreateFrame("Button", "GreedIsGoodMinimapButton", Minimap)
-minimapButton:SetWidth(31)
-minimapButton:SetHeight(31)
-minimapButton:SetFrameStrata("MEDIUM")
-minimapButton:SetFrameLevel(8)
-minimapButton:RegisterForClicks("LeftButtonUp", "RightButtonUp")
-minimapButton:RegisterForDrag("LeftButton")
-minimapButton:SetHighlightTexture("Interface\\Minimap\\UI-Minimap-ZoomButton-Highlight")
+local launcher = LibStub("LibDataBroker-1.1"):NewDataObject("GreedIsGood", {
+	type = "launcher",
+	icon = "Interface\\Icons\\INV_Misc_Dice_02",
+	iconCoords = { 0.07, 0.93, 0.07, 0.93 },
+	OnClick = function(_, mouseButton)
+		if mouseButton == "RightButton" then
+			ns.OpenOptions()
+		else
+			ns.Toggle()
+		end
+	end,
+	OnTooltipShow = function(tooltip)
+		tooltip:SetText("GreedIsGood")
+		tooltip:AddLine("ЛКМ: окно розыгрышей", 1, 1, 1)
+		tooltip:AddLine("ПКМ: настройки", 1, 1, 1)
+	end,
+})
 
-local background = minimapButton:CreateTexture(nil, "BACKGROUND")
-background:SetTexture("Interface\\Minimap\\UI-Minimap-Background")
-background:SetWidth(20)
-background:SetHeight(20)
-background:SetPoint("TOPLEFT", 7, -5)
-
-local icon = minimapButton:CreateTexture(nil, "ARTWORK")
-icon:SetTexture("Interface\\Icons\\INV_Misc_Dice_02")
-icon:SetWidth(20)
-icon:SetHeight(20)
-icon:SetTexCoord(0.07, 0.93, 0.07, 0.93)
-icon:SetPoint("TOPLEFT", 7, -5)
-
-local border = minimapButton:CreateTexture(nil, "OVERLAY")
-border:SetTexture("Interface\\Minimap\\MiniMap-TrackingBorder")
-border:SetWidth(53)
-border:SetHeight(53)
-border:SetPoint("TOPLEFT", 0, 0)
-
-local function Place()
-	local angle = math.rad(ns.db.minimap.angle)
-	local radius = Minimap:GetWidth() / 2 + 10
-	minimapButton:ClearAllPoints()
-	minimapButton:SetPoint("CENTER", Minimap, "CENTER", math.cos(angle) * radius, math.sin(angle) * radius)
-end
-
-local function Drag()
-	local centerX, centerY = Minimap:GetCenter()
-	local cursorX, cursorY = GetCursorPosition()
-	local scale = Minimap:GetEffectiveScale()
-	ns.db.minimap.angle = math.deg(math.atan2(cursorY / scale - centerY, cursorX / scale - centerX))
-	Place()
-end
-
-minimapButton:SetScript("OnDragStart", function(self)
-	self:SetScript("OnUpdate", Drag)
-end)
-minimapButton:SetScript("OnDragStop", function(self)
-	self:SetScript("OnUpdate", nil)
-end)
-minimapButton:SetScript("OnClick", function(_, mouseButton)
-	if mouseButton == "RightButton" then
-		ns.OpenOptions()
-	else
-		ns.Toggle()
-	end
-end)
-minimapButton:SetScript("OnEnter", function(self)
-	GameTooltip:SetOwner(self, "ANCHOR_LEFT")
-	GameTooltip:SetText("GreedIsGood")
-	GameTooltip:AddLine("ЛКМ: окно розыгрышей", 1, 1, 1)
-	GameTooltip:AddLine("ПКМ: настройки", 1, 1, 1)
-	GameTooltip:Show()
-end)
-minimapButton:SetScript("OnLeave", function()
-	GameTooltip:Hide()
-end)
-
-function ns.UpdateMinimapButton()
-	if ns.db.minimap.hide then
-		minimapButton:Hide()
-	else
-		Place()
-		minimapButton:Show()
-	end
+function ns.RegisterMinimapButton()
+	LibStub("LibDBIcon-1.0"):Register("GreedIsGood", launcher, ns.db.minimap)
 end

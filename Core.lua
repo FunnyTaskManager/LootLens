@@ -354,7 +354,7 @@ local DEFAULTS = {
 	showPassed = true,
 	showWaiting = true,
 	maxEntries = 50,
-	minimap = { hide = false, angle = 200 },
+	minimap = { hide = false, minimapPos = 200 },
 }
 
 local function Fill(target, defaults)
@@ -377,6 +377,9 @@ local function Init()
 	if type(db.entries) ~= "table" then
 		db.entries = {}
 	end
+	if db.minimap.angle then
+		db.minimap.minimapPos, db.minimap.angle = db.minimap.angle, nil
+	end
 	for _, entry in ipairs(db.entries) do
 		entry.rollID = nil
 		if not entry.winner then
@@ -385,7 +388,7 @@ local function Init()
 	end
 	ns.db = db
 	ns.RestorePosition()
-	ns.UpdateMinimapButton()
+	ns.RegisterMinimapButton()
 end
 
 local events = CreateFrame("Frame")
