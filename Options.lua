@@ -4,10 +4,10 @@ local floor = math.floor
 
 local CLASS_IDS = { 2, 4, 3, 9, 7, 0, 5, 1, 16, 15, 12, 6, 11, 13, 8 }
 local GRAY = "|cff808080"
-local ENTRIES_NAME = "GreedIsGoodOptionsEntries"
+local ENTRIES_NAME = "LootLensOptionsEntries"
 
-local panel = CreateFrame("Frame", "GreedIsGoodOptions", InterfaceOptionsFramePanelContainer)
-panel.name = "GreedIsGood"
+local panel = CreateFrame("Frame", "LootLensOptions", InterfaceOptionsFramePanelContainer)
+panel.name = "LootLens"
 panel:Hide()
 InterfaceOptions_AddCategory(panel)
 
@@ -26,7 +26,7 @@ local function Label(font, text, x, y)
 end
 
 local function Check(name, text, x, y, get, set)
-	local check = CreateFrame("CheckButton", "GreedIsGoodOptions" .. name, panel, "InterfaceOptionsCheckButtonTemplate")
+	local check = CreateFrame("CheckButton", "LootLensOptions" .. name, panel, "InterfaceOptionsCheckButtonTemplate")
 	check:SetPoint("TOPLEFT", x, -y)
 	_G[check:GetName() .. "Text"]:SetText(text)
 	check:HookScript("OnClick", function(self)
@@ -38,7 +38,7 @@ local function Check(name, text, x, y, get, set)
 end
 
 local function Button(name, text, x, y, onClick)
-	local button = CreateFrame("Button", "GreedIsGoodOptions" .. name, panel, "UIPanelButtonTemplate")
+	local button = CreateFrame("Button", "LootLensOptions" .. name, panel, "UIPanelButtonTemplate")
 	button:SetWidth(150)
 	button:SetHeight(22)
 	button:SetPoint("TOPLEFT", x, -y)
@@ -73,36 +73,46 @@ local function SliderText(value)
 end
 
 local function Build()
-	Label("GameFontNormalLarge", "GreedIsGood", 16, 16)
-	Label("GameFontHighlightSmall", GRAY .. "Окно розыгрыша добычи: кто что выбрал, броски и победитель. Открыть: /loot|r", 16, 40)
+	Label("GameFontNormalLarge", "LootLens", 16, 16)
+	Label("GameFontHighlightSmall", GRAY .. "Откройте /loot. Наведите на строку, чтобы увидеть броски, на значок — чтобы осмотреть предмет.|r", 16, 40)
 
 	Label("GameFontNormal", "Окно", 16, 64)
-	Check("AutoShow", "Открывать окно при начале розыгрыша", 20, 80, function()
+	Check("AutoShow", "Открывать окно при розыгрыше", 20, 80, function()
 		return ns.db.autoShow
 	end, function(on)
 		ns.db.autoShow = on
 	end)
-	Check("Minimap", "Кнопка у миникарты", 20, 104, function()
+	Check("OnlyMine", "Показывать только роллы, в которых участвую", 20, 104, function()
+		return ns.db.onlyMine
+	end, function(on)
+		ns.db.onlyMine = on
+	end)
+	Check("HideDetailsInCombat", "Скрывать подсказку с бросками в бою", 350, 104, function()
+		return ns.db.hideDetailsInCombat
+	end, function(on)
+		ns.db.hideDetailsInCombat = on
+	end)
+	Check("Minimap", "Кнопка у миникарты", 350, 80, function()
 		return not ns.db.minimap.hide
 	end, function(on)
 		ns.db.minimap.hide = not on
 		if on then
-			LibStub("LibDBIcon-1.0"):Show("GreedIsGood")
+			LibStub("LibDBIcon-1.0"):Show("LootLens")
 		else
-			LibStub("LibDBIcon-1.0"):Hide("GreedIsGood")
+			LibStub("LibDBIcon-1.0"):Hide("LootLens")
 		end
 	end)
 
 	Label("GameFontNormal", "Что показывать", 16, 140)
 	Label("GameFontHighlight", "Качество не ниже", 24, 166)
-	dropdown = CreateFrame("Frame", "GreedIsGoodOptionsQuality", panel, "UIDropDownMenuTemplate")
+	dropdown = CreateFrame("Frame", "LootLensOptionsQuality", panel, "UIDropDownMenuTemplate")
 	dropdown:SetPoint("TOPLEFT", 150, -156)
 	UIDropDownMenu_SetWidth(dropdown, 120)
 	UIDropDownMenu_Initialize(dropdown, InitQuality)
-	Check("ShowPassed", "Показывать отказавшихся", 20, 192, function()
-		return ns.db.showPassed
+	Check("HidePassed", "Не отображать отказавшихся", 20, 192, function()
+		return not ns.db.showPassed
 	end, function(on)
-		ns.db.showPassed = on
+		ns.db.showPassed = not on
 	end)
 	Check("ShowWaiting", "Показывать тех, кто не нажал", 20, 216, function()
 		return ns.db.showWaiting
@@ -166,7 +176,7 @@ panel:SetScript("OnShow", function()
 	SliderText(ns.db.maxEntries)
 end)
 
-local launcher = LibStub("LibDataBroker-1.1"):NewDataObject("GreedIsGood", {
+local launcher = LibStub("LibDataBroker-1.1"):NewDataObject("LootLens", {
 	type = "launcher",
 	icon = "Interface\\Icons\\INV_Misc_Dice_02",
 	iconCoords = { 0.07, 0.93, 0.07, 0.93 },
@@ -178,12 +188,12 @@ local launcher = LibStub("LibDataBroker-1.1"):NewDataObject("GreedIsGood", {
 		end
 	end,
 	OnTooltipShow = function(tooltip)
-		tooltip:SetText("GreedIsGood")
+		tooltip:SetText("LootLens")
 		tooltip:AddLine("ЛКМ: окно розыгрышей", 1, 1, 1)
 		tooltip:AddLine("ПКМ: настройки", 1, 1, 1)
 	end,
 })
 
 function ns.RegisterMinimapButton()
-	LibStub("LibDBIcon-1.0"):Register("GreedIsGood", launcher, ns.db.minimap)
+	LibStub("LibDBIcon-1.0"):Register("LootLens", launcher, ns.db.minimap)
 end

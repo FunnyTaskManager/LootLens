@@ -124,7 +124,7 @@ function ns.TrimEntries()
 	end
 end
 
-function ns.PassesFilter(entry)
+local function PassesItemFilter(entry)
 	if entry.quality == nil then
 		entry.quality = select(3, GetItemInfo(entry.link))
 	end
@@ -136,6 +136,16 @@ function ns.PassesFilter(entry)
 		entry.classID = itemID and select(13, GetItemInfoEx(itemID))
 	end
 	return not (entry.classID and db.classes[entry.classID] == false)
+end
+
+local function Participated(entry)
+	local me = UnitName("player")
+	local player = entry.players[me]
+	return (me and entry.winner == me) or (player and player.choice and player.choice ~= "pass")
+end
+
+function ns.PassesFilter(entry)
+	return (not db.onlyMine or Participated(entry)) and PassesItemFilter(entry)
 end
 
 local function NewEntry(link, texture, quality, count, rollID, rollTime, roster, players)
@@ -226,6 +236,7 @@ function ns.HandleLootMessage(msg)
 		local _, _, quality, _, _, _, _, _, _, texture = GetItemInfo(data.item)
 		entry = NewEntry(data.item, texture, quality, nil, nil, nil, GetRoster())
 	end
+	local checkParticipation = db.onlyMine and db.autoShow and not Participated(entry)
 	if kind == "choice" then
 		entry.players[Resolve(entry, name)].choice = rule[3]
 	elseif kind == "roll" then
@@ -244,18 +255,22 @@ function ns.HandleLootMessage(msg)
 		entry.allPassed = true
 		Finish(entry)
 	end
-	ns.Refresh()
+	if checkParticipation and ns.PassesFilter(entry) then
+		ns.Show()
+	else
+		ns.Refresh()
+	end
 end
 
 local function Print(text)
-	DEFAULT_CHAT_FRAME:AddMessage("GreedIsGood: " .. text)
+	DEFAULT_CHAT_FRAME:AddMessage("LootLens: " .. text)
 end
 
 function ns.RunTest()
 	local links, seen, filtered = {}, {}, true
 	local function add(link)
 		local key = link and link:match("|H(item:[^|]+)|h")
-		if key and not seen[key] and #links < 2 and (not filtered or ns.PassesFilter({ link = link, key = key })) then
+		if key and not seen[key] and #links < 2 and (not filtered or PassesItemFilter({ link = link, key = key })) then
 			seen[key] = true
 			links[#links + 1] = link
 		end
@@ -282,11 +297,12 @@ function ns.RunTest()
 
 	local me = UnitName("player")
 	local function cast()
-		return { me, "Артас", "Джайна", "Тралл" }, {
+		return { me, "Артас", "Джайна", "Тралл", "Вариан" }, {
 			[me] = { class = select(2, UnitClass("player")) },
 			["Артас"] = { class = "PALADIN" },
 			["Джайна"] = { class = "MAGE" },
 			["Тралл"] = { class = "SHAMAN" },
+			["Вариан"] = { class = "WARRIOR" },
 		}
 	end
 	for i = #links, 1, -1 do
@@ -304,16 +320,23 @@ function ns.RunTest()
 	end
 	local first, second = links[1], links[2]
 	say(1, "LOOT_ROLL_NEED", "Артас", first)
-	say(2, "LOOT_ROLL_GREED_SELF", first)
+	say(db.onlyMine and 0 or 2, "LOOT_ROLL_GREED_SELF", first)
 	say(3, "LOOT_ROLL_PASSED", "Джайна", first)
 	say(4, "LOOT_ROLL_DISENCHANT", "Тралл", first)
+	say(5, "LOOT_ROLL_NEED", "Вариан", first)
+	say(5.5, "LOOT_ROLL_ROLLED_NEED", 62, first, "Вариан")
 	say(6, "LOOT_ROLL_ROLLED_NEED", 87, first, "Артас")
 	say(7, "LOOT_ROLL_ROLLED_GREED", 54, first, me)
 	say(8, "LOOT_ROLL_ROLLED_DE", 33, first, "Тралл")
 	say(10, "LOOT_ROLL_WON", "Артас", first)
 	if second then
+		say(1.5, "LOOT_ROLL_PASSED_SELF", second)
 		say(2.5, "LOOT_ROLL_NEED", "Джайна", second)
 		say(3.5, "LOOT_ROLL_PASSED", "Артас", second)
+		say(4.5, "LOOT_ROLL_PASSED", "Тралл", second)
+		say(6.5, "LOOT_ROLL_PASSED", "Вариан", second)
+		say(8.5, "LOOT_ROLL_ROLLED_NEED", 91, second, "Джайна")
+		say(9, "LOOT_ROLL_WON", "Джайна", second)
 	end
 	ns.Show()
 end
@@ -349,6 +372,9 @@ end
 
 local DEFAULTS = {
 	autoShow = true,
+	onlyMine = false,
+	hideDetailsInCombat = false,
+	collapsed = false,
 	minQuality = 2,
 	classes = {},
 	showPassed = true,
@@ -371,8 +397,8 @@ local function Fill(target, defaults)
 end
 
 local function Init()
-	GreedIsGoodDB = GreedIsGoodDB or {}
-	db = GreedIsGoodDB
+	LootLensDB = LootLensDB or {}
+	db = LootLensDB
 	Fill(db, DEFAULTS)
 	if type(db.entries) ~= "table" then
 		db.entries = {}
@@ -406,9 +432,9 @@ events:SetScript("OnEvent", function(_, event, arg1, arg2)
 	end
 end)
 
-SLASH_GREEDISGOOD1 = "/loot"
-SLASH_GREEDISGOOD2 = "/gig"
-SlashCmdList.GREEDISGOOD = function(msg)
+SLASH_LOOTLENS1 = "/loot"
+SLASH_LOOTLENS2 = "/lootlens"
+SlashCmdList.LOOTLENS = function(msg)
 	if not db then
 		return
 	end
