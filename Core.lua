@@ -22,6 +22,7 @@ local RULES = {
 	{ "LOOT_ROLL_PASSED_AUTO", "choice", "pass", { "name", "item" } },
 	{ "LOOT_ROLL_PASSED", "choice", "pass", { "name", "item" } },
 	{ "LOOT_ROLL_ROLLED_NEED", "roll", "need", { "roll", "item", "name" } },
+	{ "LOOT_ROLL_ROLLED_NEED_ROLE_BONUS", "roll", "need", { "roll", "item", "name" } },
 	{ "LOOT_ROLL_ROLLED_GREED", "roll", "greed", { "roll", "item", "name" } },
 	{ "LOOT_ROLL_ROLLED_DE", "roll", "disenchant", { "roll", "item", "name" } },
 	{ "LOOT_ROLL_WON", "won", nil, { "name", "item" } },
@@ -68,6 +69,9 @@ local COMPILED = {}
 for _, rule in ipairs(RULES) do
 	local fmt = _G[rule[1]]
 	if type(fmt) == "string" then
+		if fmt:find("|HlootHistory:", 1, true) then
+			table.insert(rule[4], 1, "history")
+		end
 		local literal, literalOrder = Compile(fmt, false, rule[4])
 		local plain, plainOrder = Compile(fmt, true, rule[4])
 		local variants = { { literal, literalOrder } }
@@ -82,9 +86,9 @@ local function ParseMessage(msg)
 	for _, compiled in ipairs(COMPILED) do
 		local rule = compiled.rule
 		for _, variant in ipairs(compiled.variants) do
-			local c1, c2, c3 = msg:match(variant[1])
+			local c1, c2, c3, c4 = msg:match(variant[1])
 			if c1 then
-				local captures, data = { c1, c2, c3 }, {}
+				local captures, data = { c1, c2, c3, c4 }, {}
 				for k, argNum in ipairs(variant[2]) do
 					data[rule[4][argNum]] = captures[k]
 				end
@@ -103,14 +107,14 @@ local function GetRoster()
 			players[name] = { class = select(2, UnitClass(unit)) }
 		end
 	end
-	local numRaid = GetNumRaidMembers()
+	local numRaid = IsInRaid() and GetNumGroupMembers() or 0
 	if numRaid > 0 then
 		for i = 1, numRaid do
 			add("raid" .. i)
 		end
 	else
 		add("player")
-		for i = 1, GetNumPartyMembers() do
+		for i = 1, GetNumSubgroupMembers() do
 			add("party" .. i)
 		end
 	end
@@ -124,7 +128,14 @@ function ns.TrimEntries()
 	end
 end
 
+local currentEntries = setmetatable({}, { __mode = "k" })
+local testTimers = {}
+ns.testEntries = {}
+
 local function PassesItemFilter(entry)
+	if entry.ignoreFilter then
+		return true
+	end
 	if entry.quality == nil then
 		entry.quality = select(3, GetItemInfo(entry.link))
 	end
@@ -133,7 +144,7 @@ local function PassesItemFilter(entry)
 	end
 	if entry.classID == nil then
 		local itemID = entry.key and tonumber(entry.key:match("^item:(%d+)"))
-		entry.classID = itemID and select(13, GetItemInfoEx(itemID))
+		entry.classID = itemID and select(6, GetItemInfoInstant(itemID))
 	end
 	return not (entry.classID and db.classes[entry.classID] == false)
 end
@@ -148,8 +159,7 @@ function ns.PassesFilter(entry)
 	return (not db.onlyMine or Participated(entry)) and PassesItemFilter(entry)
 end
 
-local function NewEntry(link, texture, quality, count, rollID, rollTime, roster, players)
-	local entries = db.entries
+local function NewEntry(entries, link, texture, quality, count, rollID, rollTime, roster, players)
 	local entry = {
 		link = link,
 		key = link:match("|H(item:[^|]+)|h"),
@@ -163,7 +173,10 @@ local function NewEntry(link, texture, quality, count, rollID, rollTime, roster,
 		players = players,
 	}
 	table.insert(entries, 1, entry)
-	ns.TrimEntries()
+	currentEntries[entry] = true
+	if entries == db.entries then
+		ns.TrimEntries()
+	end
 	return entry
 end
 
@@ -197,11 +210,19 @@ local function Finish(entry)
 	entry.done, entry.rollID, entry.rollTime = true, nil, nil
 end
 
-local function Find(key, kind, name)
-	local entries, fallback = db.entries
+local function Find(entries, key, kind, name, history)
+	if history then
+		for _, entry in ipairs(entries) do
+			if currentEntries[entry] and entry.key == key and entry.history == history then
+				return entry
+			end
+		end
+	end
+
+	local fallback
 	for i = #entries, 1, -1 do
 		local entry = entries[i]
-		if not entry.done and entry.key == key then
+		if not entry.done and not entry.cancelled and entry.key == key and (not history or not entry.history) then
 			if kind == "won" or kind == "allpassed" then
 				return entry
 			end
@@ -217,7 +238,7 @@ local function Find(key, kind, name)
 	end
 end
 
-function ns.HandleLootMessage(msg)
+local function HandleLootMessage(msg, entries)
 	if not db or type(msg) ~= "string" then
 		return
 	end
@@ -227,16 +248,27 @@ function ns.HandleLootMessage(msg)
 	end
 	local kind = rule[2]
 	local name = rule[5] and UnitName("player") or data.name
+	if not data.item or (not name and kind ~= "allpassed") then return end
 	local key = data.item:match("|H(item:[^|]+)|h")
 	if not key then
 		return
 	end
-	local entry = Find(key, kind, name)
-	if not entry then
-		local _, _, quality, _, _, _, _, _, _, texture = GetItemInfo(data.item)
-		entry = NewEntry(data.item, texture, quality, nil, nil, nil, GetRoster())
+	local entry = Find(entries, key, kind, name, data.history)
+	if entry and entry.done and not entry.cancelled then
+		if kind ~= "won" or not data.roll or entry.winRoll or not entry.winner or Lookup(entry, name) ~= entry.winner then
+			return
+		end
 	end
-	local checkParticipation = db.onlyMine and db.autoShow and not Participated(entry)
+	if not entry then
+		if entries ~= db.entries then return end
+		local _, _, quality, _, _, _, _, _, _, texture = GetItemInfo(data.item)
+		entry = NewEntry(entries, data.item, texture, quality, nil, nil, nil, GetRoster())
+	end
+	entry.history = data.history or entry.history
+	if kind == "won" or kind == "allpassed" then
+		entry.cancelled = nil
+	end
+	local checkParticipation = entries == db.entries and db.onlyMine and db.autoShow and not Participated(entry)
 	if kind == "choice" then
 		entry.players[Resolve(entry, name)].choice = rule[3]
 	elseif kind == "roll" then
@@ -262,11 +294,31 @@ function ns.HandleLootMessage(msg)
 	end
 end
 
+function ns.HandleLootMessage(msg)
+	HandleLootMessage(msg, db and db.entries)
+end
+
+function ns.StopTest()
+	for timer in pairs(testTimers) do
+		timer:Cancel()
+	end
+	wipe(testTimers)
+	ns.testEntries = {}
+end
+
+function ns.ClearHistory()
+	ns.StopTest()
+	wipe(db.entries)
+	ns.Refresh()
+end
+
 local function Print(text)
 	DEFAULT_CHAT_FRAME:AddMessage("LootLens: " .. text)
 end
 
 function ns.RunTest()
+	ns.StopTest()
+	local entries = ns.testEntries
 	local links, seen, filtered = {}, {}, true
 	local function add(link)
 		local key = link and link:match("|H(item:[^|]+)|h")
@@ -291,6 +343,7 @@ function ns.RunTest()
 		scan()
 	end
 	if #links == 0 then
+		ns.Refresh()
 		Print("нет предметов в сумках и на персонаже для теста")
 		return
 	end
@@ -307,15 +360,25 @@ function ns.RunTest()
 	end
 	for i = #links, 1, -1 do
 		local _, _, quality, _, _, _, _, _, _, texture = GetItemInfo(links[i])
-		NewEntry(links[i], texture, quality, 1, nil, 30000, cast())
+		local sample = NewEntry(entries, links[i], texture, quality, 1, nil, 30000, cast())
+		sample.test = true
+		sample.ignoreFilter = not filtered
 	end
 
 	local function say(delay, id, ...)
 		local fmt, args = _G[id], { ... }
 		if fmt then
-			C_Timer:After(delay, function()
-				ns.HandleLootMessage(format(fmt, unpack(args)))
+			if fmt:find("|HlootHistory:", 1, true) then
+				table.insert(args, 1, 0)
+			end
+			local timer
+			timer = C_Timer.NewTimer(delay, function()
+				if entries == ns.testEntries then
+					testTimers[timer] = nil
+					HandleLootMessage(format(fmt, unpack(args)), entries)
+				end
 			end)
+			testTimers[timer] = true
 		end
 	end
 	local first, second = links[1], links[2]
@@ -349,7 +412,7 @@ function handlers.START_LOOT_ROLL(rollID, rollTime)
 		return
 	end
 	local texture, _, count, quality = GetLootRollItemInfo(rollID)
-	local entry = NewEntry(link, texture, quality, count, rollID, rollTime, GetRoster())
+	local entry = NewEntry(db.entries, link, texture, quality, count, rollID, rollTime, GetRoster())
 	if db.autoShow and ns.PassesFilter(entry) then
 		ns.Show()
 	else
@@ -358,9 +421,11 @@ function handlers.START_LOOT_ROLL(rollID, rollTime)
 end
 
 function handlers.CANCEL_LOOT_ROLL(rollID)
+	if rollID == nil then return end
 	for _, entry in ipairs(db.entries) do
 		if entry.rollID == rollID then
-			entry.rollID, entry.rollTime = nil, nil
+			entry.cancelled = true
+			Finish(entry)
 		end
 	end
 	ns.Refresh()
@@ -432,8 +497,7 @@ events:SetScript("OnEvent", function(_, event, arg1, arg2)
 	end
 end)
 
-SLASH_LOOTLENS1 = "/loot"
-SLASH_LOOTLENS2 = "/lootlens"
+SLASH_LOOTLENS1 = "/lootlens"
 SlashCmdList.LOOTLENS = function(msg)
 	if not db then
 		return
@@ -445,13 +509,12 @@ SlashCmdList.LOOTLENS = function(msg)
 		db.autoShow = not db.autoShow
 		Print("автоматическое открытие окна " .. (db.autoShow and "включено" or "выключено"))
 	elseif cmd == "clear" then
-		wipe(db.entries)
-		ns.Refresh()
+		ns.ClearHistory()
 	elseif cmd == "test" then
 		ns.RunTest()
 	elseif cmd == "config" or cmd == "options" then
 		ns.OpenOptions()
 	else
-		Print("/loot [auto | clear | test | config]")
+		Print("/lootlens [auto | clear | test | config]")
 	end
 end

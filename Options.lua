@@ -74,7 +74,7 @@ end
 
 local function Build()
 	Label("GameFontNormalLarge", "LootLens", 16, 16)
-	Label("GameFontHighlightSmall", GRAY .. "Откройте /loot. Наведите на строку, чтобы увидеть броски, на значок — чтобы осмотреть предмет.|r", 16, 40)
+	Label("GameFontHighlightSmall", GRAY .. "Откройте /lootlens. Наведите на строку, чтобы увидеть броски, на значок — чтобы осмотреть предмет.|r", 16, 40)
 
 	Label("GameFontNormal", "Окно", 16, 64)
 	Check("AutoShow", "Открывать окно при розыгрыше", 20, 80, function()
@@ -155,10 +155,7 @@ local function Build()
 			ns.Refresh()
 		end
 	end)
-	Button("Clear", "Очистить историю", 290, 514, function()
-		wipe(ns.db.entries)
-		ns.Refresh()
-	end)
+	Button("Clear", "Очистить историю", 290, 514, ns.ClearHistory)
 	Button("Test", "Тестовый розыгрыш", 450, 514, ns.RunTest)
 end
 

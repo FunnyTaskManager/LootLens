@@ -1,4 +1,4 @@
-## Interface: 30300
+## Interface: 50400
 ## Title: LootLens
 ## Author: Sirus
 ## Notes: История розыгрышей добычи, участники и результаты бросков. Открыть командой /loot

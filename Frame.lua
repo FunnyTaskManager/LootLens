@@ -59,6 +59,7 @@ frame:SetScript("OnDragStop", function(self)
 	ns.db.point = { "TOPLEFT", "TOPLEFT", AnchorTop() }
 end)
 frame:Hide()
+frame:SetScript("OnHide", ns.StopTest)
 table.insert(UISpecialFrames, "LootLensFrame")
 
 local header = frame:CreateTexture(nil, "BORDER")
@@ -259,14 +260,18 @@ local function SetItemRow(row, entry)
 	row.border:SetVertexColor(color.r, color.g, color.b, 1)
 	row.count:SetText(entry.count and entry.count > 1 and entry.count or "")
 	row.choice:Hide()
-	if not entry.done then
+	local prefix = entry.test and GOLD .. "[Тест]|r " or ""
+	if entry.cancelled then
+		row.text:SetText(GRAY .. "Розыгрыш отменён|r")
+		row.right:SetText("")
+	elseif not entry.done then
 		local waiting = CountWaiting(entry)
-		row.text:SetText(GRAY .. (waiting > 0 and "Ждём выбора: " .. waiting or "Идёт розыгрыш") .. "|r")
+		row.text:SetText(prefix .. GRAY .. (waiting > 0 and "Ждём выбора: " .. waiting or "Идёт розыгрыш") .. "|r")
 		UpdateTimer(row, entry)
 	elseif entry.winner then
 		local winner = entry.players[entry.winner]
 		local roll = PlayerRoll(entry, entry.winner)
-		row.text:SetText(ClassHex(winner and winner.class) .. entry.winner .. "|r")
+		row.text:SetText(prefix .. ClassHex(winner and winner.class) .. entry.winner .. "|r")
 		row.right:SetText(roll or "")
 		local texture = winner and CHOICE_TEXTURES[winner.choice]
 		if texture then
@@ -274,7 +279,7 @@ local function SetItemRow(row, entry)
 			row.choice:Show()
 		end
 	else
-		row.text:SetText(GRAY .. (entry.allPassed and "Все отказались" or "Нет результата") .. "|r")
+		row.text:SetText(prefix .. GRAY .. (entry.allPassed and "Все отказались" or "Нет результата") .. "|r")
 		row.right:SetText("")
 	end
 	if row.item.tipLink and row.item.tipLink ~= entry.link and GameTooltip:IsOwned(row.item) then
@@ -332,6 +337,14 @@ for i = 1, NUM_ROWS do
 	rows[i] = row
 end
 
+local function AddEntries(source)
+	for _, entry in ipairs(source) do
+		if ns.PassesFilter(entry) then
+			entries[#entries + 1] = entry
+		end
+	end
+end
+
 function Update()
 	local collapsed = ns.db.collapsed
 	if collapse.collapsed ~= collapsed then
@@ -342,11 +355,8 @@ function Update()
 	end
 	wipe(entries)
 	if not collapsed then
-		for _, entry in ipairs(ns.db.entries) do
-			if ns.PassesFilter(entry) then
-				entries[#entries + 1] = entry
-			end
-		end
+		AddEntries(ns.testEntries)
+		AddEntries(ns.db.entries)
 	end
 
 	local count = #entries
