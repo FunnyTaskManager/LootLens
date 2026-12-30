@@ -2,7 +2,7 @@
 ## X-SIRUS-VERSION: 1
 ## Title: LootLens
 ## Author: Sirus
-## Notes: История розыгрышей добычи, участники и результаты бросков. Открыть командой /loot
+## Notes: История розыгрышей добычи, участники и результаты бросков. Открыть командой /lootlens
 ## Version: 1.0.0
 ## SavedVariables: LootLensDB
 
